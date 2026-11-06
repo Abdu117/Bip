@@ -5,19 +5,72 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
 
-from experiments import Experiment, MnistDer, MnistDerConfig
+from experiments import Experiment, MnistUsecase, MnistConfig
+from models import MnistCnn, Der
 
 
 @dataclass
-class MnistDerppConfig(MnistDerConfig):
+class MnistDerppConfig(MnistConfig):
+    buffer_size: int
+    alpha: float
     beta: float
 
 
-class MnistDerpp(MnistDer):
+class MnistDerpp(MnistUsecase):
     def __init__(self, config: MnistDerppConfig):
         # For type checking and Experiment.from_kwargs
         super().__init__(config)
         self.config = config
+        self.model: Der
+
+
+    def init_model(self) -> nn.Module:
+        """Adapt the pretrained backbone to the model class set and wrap it in DER++."""
+        backbone = MnistCnn.from_cnn(
+            self.config.pretrained.model,
+            new_classes=self.config.all_classes,
+        ).to(Experiment.device)
+
+        return Der(backbone, self.config.buffer_size).to(Experiment.device)
+
+
+    def train_model(self):
+        """Train and log the measures of each batch."""
+        self.model, criterion, optimizer = self._init_training_objects()
+
+        initial_accuracy = self.evaluate_model()
+        self.log(f"  Number of batches: {len(self.train_loader)}")
+        self.log(f"  Initial test accuracy: {self.format_value(initial_accuracy)}")
+
+        for batch, (images, labels) in enumerate(self.train_loader, start=1):
+            loss, train_accuracy = self._train_on_batch(
+                criterion, optimizer, images, labels
+            )
+
+            test_accuracy = self.evaluate_model()
+            buffer_length = self.model.buffer_length
+
+            self.log_measure(
+                batch=batch,
+                loss=loss,
+                train_accuracy=train_accuracy,
+                test_accuracy=test_accuracy,
+                buffer_length=buffer_length
+            )
+
+
+    def _init_training_objects(self) -> tuple[nn.Module, nn.modules.loss._Loss, optim.Optimizer]:
+        """Create the model, loss function and optimizer for training."""
+        model = self.init_model()
+
+        criterion = nn.CrossEntropyLoss()
+
+        optimizer = optim.Adam(
+            model.parameters(),
+            lr=self.config.learning_rate
+        )
+
+        return model, criterion, optimizer
 
 
     def _train_on_batch(

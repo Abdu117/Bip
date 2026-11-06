@@ -1,25 +1,21 @@
 from abc import abstractmethod
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import fields, is_dataclass
 from datetime import datetime
 import hashlib
 import json
 import numpy as np
 from pathlib import Path
 import random
-from typing import get_type_hints, Self
+from typing import get_type_hints, Self, Literal
 
 import torch
 from torch.utils.data import DataLoader
 
+from .config import Config
+
 
 RESULTS_DIR = Path(".results")
-
-
-@dataclass
-class Config:
-    name: str
-    group: str
-    seed: int
+IF_NOT_CACHED = "if_not_cached"
 
 
 class Experiment:
@@ -36,6 +32,7 @@ class Experiment:
         self.config = config
         self.measures: dict[str, list] = {}
         self._result_dir: Path | None = None # Needs to be stored since it contains a timestamp
+        self.stdout_logs: bool = True
 
 
     @classmethod
@@ -43,6 +40,14 @@ class Experiment:
         """Create an experiment from its config constructor arguments."""
         config_type = get_type_hints(cls.__init__).get("config")
         return cls(config_type(**kwargs))
+
+
+    @classmethod
+    def from_json(cls, path: str | Path) -> Self:
+        """Create an experiment from a cached JSON config file."""
+        config_type = get_type_hints(cls.__init__).get("config")
+        config = config_type.from_json(path)
+        return cls(config)
 
 
     @abstractmethod
@@ -93,55 +98,80 @@ class Experiment:
         """Path to the configuration file."""
         return self.result_dir / "config.json"
 
-    def conduct_full(self):
-        """Run the experiment, or replay the stored results when cached."""
+
+    def conduct_full(self, *, stdout_logs: bool = True | Literal[IF_NOT_CACHED]):
+        """Run the experiment and cache it to the disk, or replay the stored results when cached."""
+        self.stdout_logs = stdout_logs
+
         if not Experiment.torch_initialized:
-            Experiment.init_torch()
+            Experiment.init_torch(stdout_logs)
             Experiment.torch_initialized = True
 
-        print(f"Starting experiment '{self.config.name}'. Environment seed: {self.config.seed}.")
+        if stdout_logs == IF_NOT_CACHED:
+            self.log(f"Checking experiment '{self.config.name}' in cache. Environment seed: {self.config.seed}.")
+        else:
+            self.log(f"Starting experiment '{self.config.name}'. Environment seed: {self.config.seed}.")
+
+        self._conduct_nested_experiments()
 
         # A completed run has a directory tagged with the config hash.
         cached_dir = self.find_cached_result_dir()
         if cached_dir is not None:
+            self.stdout_logs = self.stdout_logs and stdout_logs != IF_NOT_CACHED
             self._result_dir = self.refresh_cached_result_dir(cached_dir)
 
             if self.load_measures():
-                print("  Experiment detected in the cache. Printing stored results:")
+                self.log("  Experiment detected in the cache. Printing stored results:")
                 self.load_model_from_cache()
                 self.print_measures()
                 return
 
         self.seed_environment()
 
-        print("  Loading datasets...")
+        self.log("  Loading datasets...")
         self.init_dataloaders()
-        print(f"  Training samples: {len(self.train_loader.dataset)}")
-        print(f"  Test samples: {len(self.test_loader.dataset)}")
+        self.log(f"  Training samples: {len(self.train_loader.dataset)}")
+        self.log(f"  Test samples: {len(self.test_loader.dataset)}")
         if self.val_loader is not None:
-            print(f"  Validation samples: {len(self.val_loader.dataset)}")
+            self.log(f"  Validation samples: {len(self.val_loader.dataset)}")
 
-        print("  Training model...")
+        self.log("  Training model...")
         self.train_model()
 
-        print("  Saving experiment (config, measures, model)...")
+        self.log("  Saving experiment (config, measures, model)...")
         self.save_to_disk()
-        print("  Experiment saved successfully!")
+        self.log("  Experiment saved successfully!")
 
         final_accuracy = self.evaluate_model()
         if isinstance(final_accuracy, dict):
-            print(f"  Final test accuracy: {self.format_value(final_accuracy)}")
+            self.log(f"  Final test accuracy: {self.format_value(final_accuracy)}")
         else:
-            print(f"  Final test accuracy: {final_accuracy}%")
+            self.log(f"  Final test accuracy: {final_accuracy}%")
+
+
+    def _conduct_nested_experiments(self) -> None:
+        """Run the experiments stored in this experiment's config."""
+        for field in fields(self.config):
+            value = getattr(self.config, field.name)
+            if isinstance(value, Experiment):
+                value.conduct_full(stdout_logs=IF_NOT_CACHED)
+
 
     @staticmethod
-    def init_torch():
+    def init_torch(stdout_logs: bool = True):
         """Select the computation device and store it on the Experiment class."""
         Experiment.device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
         )
 
-        print("Using device:", Experiment.device)
+        if stdout_logs:
+            print("Using device:", Experiment.device)
+
+
+    def log(self, message: str) -> None:
+        """Print a message when stdout logging is enabled."""
+        if self.stdout_logs:
+            print(message)
 
 
     def seed_environment(self):
@@ -216,7 +246,8 @@ class Experiment:
     def refresh_cached_result_dir(self, cached_dir: Path) -> Path:
         """Rename a cached result directory to the current date and return it."""
         result_dir = self.new_result_dir()
-        cached_dir.rename(result_dir)
+        if cached_dir != result_dir:
+            cached_dir.rename(result_dir)
         return result_dir
 
 
@@ -233,7 +264,7 @@ class Experiment:
         for name, value in values.items():
             self.measures.setdefault(name, []).append(value)
 
-        print(self.format_measure(values))
+        self.log(self.format_measure(values))
 
 
     @staticmethod
@@ -289,7 +320,7 @@ class Experiment:
                 for name, values in self.measures.items()
                 if index < len(values)
             }
-            print(self.format_measure(measure))
+            self.log(self.format_measure(measure))
 
 
     def save_to_disk(self) -> None:
