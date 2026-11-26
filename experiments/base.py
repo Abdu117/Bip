@@ -1,6 +1,7 @@
 from abc import abstractmethod
 from dataclasses import dataclass
 import numpy as np
+import os
 import random
 from pathlib import Path
 
@@ -19,6 +20,7 @@ class Experiment:
     torch_initialized: bool = False
     device: torch.device
 
+    # Stores the settings. The data loaders and model are created later by the subclass.
     def __init__(self, config: Config):
         self.train_loader: DataLoader
         self.test_loader: DataLoader
@@ -27,21 +29,32 @@ class Experiment:
 
         self.config = config
 
+    # Subclasses must create train_loader and test_loader here.
     @abstractmethod
     def init_dataloaders(self) -> None:
         raise NotImplementedError()
     
+    # Subclasses must create self.model and train it here.
     @abstractmethod
     def train_model(self) -> None:
         raise NotImplementedError()
     
+    # Subclasses must return the test accuracy as a percentage (0 to 100).
     @abstractmethod
     def evaluate_model(self) -> float:
         raise NotImplementedError()
 
 
+    # Picks the GPU if available, otherwise the CPU, and shares it across all experiments.
+    # Also forces deterministic GPU calculations, so the same seed gives the same results (training is slower).
     @staticmethod
     def init_torch():
+        # Must be set before the GPU's matrix library (cuBLAS) starts
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+        torch.use_deterministic_algorithms(True)
+
         Experiment.device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
         )
@@ -49,6 +62,7 @@ class Experiment:
         print("Using device:", Experiment.device)
 
 
+    # Runs a whole experiment: pick device, set seeds, load data, train, save weights, print final accuracy.
     def conduct_full(self):
         if not Experiment.torch_initialized:
             Experiment.init_torch()
@@ -73,6 +87,7 @@ class Experiment:
         print(f"  Final test accuracy: {self.evaluate_model()}%")
 
 
+    # Seeds Python, NumPy, and PyTorch so runs are repeatable. main.py uses seed 42.
     def seed_environment(self):
         """Reproducibility"""
         seed = self.config.seed
@@ -84,6 +99,7 @@ class Experiment:
             torch.cuda.manual_seed_all(seed)
 
 
+    # Saves the model weights to the configured path, for example .out/usecase_1_exstream.pth.
     def save_model(self):
         path = self.config.model_weights_filepath
         path.parent.mkdir(exist_ok=True)

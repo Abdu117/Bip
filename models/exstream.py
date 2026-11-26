@@ -10,6 +10,8 @@ class ExStreamBuffer:
     the freed slot.
     """
 
+    # Creates empty buffers holding up to capacity prototypes per digit.
+    # main.py uses 50 in use case 1 and 100 in use cases 2 and 3. The minimum is 2, since merging needs a pair.
     def __init__(self, capacity: int):
         if capacity < 2:
             raise ValueError("ExStream needs at least 2 prototypes per class to merge a pair.")
@@ -19,6 +21,8 @@ class ExStreamBuffer:
         self._counts: dict[int, torch.Tensor] = {}
 
 
+    # Stores a feature vector for a digit. The first one creates that digit's buffer.
+    # Once the buffer is full, it merges the two closest prototypes and stores the new vector in the freed slot.
     def add(self, feature: torch.Tensor, label: int) -> None:
         if label not in self._prototypes:
             self._prototypes[label] = feature.unsqueeze(0).clone()
@@ -40,6 +44,7 @@ class ExStreamBuffer:
         counts[j] = 1
 
 
+    # Returns the prototypes of all digits together with their labels, ready for replay.
     def all_prototypes(self) -> tuple[torch.Tensor, torch.Tensor]:
         """Returns every stored prototype and its class label."""
         labels = [
@@ -49,6 +54,7 @@ class ExStreamBuffer:
         return torch.cat(list(self._prototypes.values())), torch.cat(labels)
 
 
+    # Returns the positions of the two prototypes closest to each other by Euclidean distance.
     @staticmethod
     def _closest_pair(prototypes: torch.Tensor) -> tuple[int, int]:
         distances = torch.cdist(prototypes, prototypes)
