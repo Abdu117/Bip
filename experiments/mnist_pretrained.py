@@ -60,7 +60,7 @@ class MnistPretrained(Experiment):
 
             test_accuracy = self.evaluate_model()
 
-            self.log_measure(
+            self.record_measure(
                 epoch=epoch + 1,
                 loss=loss,
                 train_accuracy=train_accuracy,

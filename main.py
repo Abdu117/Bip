@@ -20,7 +20,7 @@ def main():
         samples_per_class=3000,
         classes_kept=[0, 3]
     )
-    pretrained_exp.conduct_full() # Not necessary line
+    # pretrained_exp.conduct_full() # Not necessary line
 
 
     # Shared config between approaches

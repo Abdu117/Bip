@@ -1,5 +1,4 @@
-from .config import Config
-from .base import Experiment
+from .bases import Experiment, Config
 from .mnist_pretrained import MnistPretrained, MnistPretrainedConfig
 from .mnist_usecase import MnistUsecase, MnistConfig
 from .mnist_derpp import MnistDerpp, MnistDerppConfig

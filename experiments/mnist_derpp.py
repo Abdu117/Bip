@@ -39,8 +39,8 @@ class MnistDerpp(MnistUsecase):
         self.model, criterion, optimizer = self._init_training_objects()
 
         initial_accuracy = self.evaluate_model()
-        self.log(f"  Number of batches: {len(self.train_loader)}")
-        self.log(f"  Initial test accuracy: {self.format_value(initial_accuracy)}")
+        self.nested_log(f"Number of batches: {len(self.train_loader)}")
+        self.nested_log(f"Initial test accuracy: {self.format_value(initial_accuracy)}")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
             loss, train_accuracy = self._train_on_batch(
@@ -50,7 +50,7 @@ class MnistDerpp(MnistUsecase):
             test_accuracy = self.evaluate_model()
             buffer_length = self.model.buffer_length
 
-            self.log_measure(
+            self.record_measure(
                 batch=batch,
                 loss=loss,
                 train_accuracy=train_accuracy,
