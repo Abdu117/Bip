@@ -173,16 +173,16 @@ class Experiment:
             Experiment.init_torch()
             Experiment.torch_initialized = True
         
-        cached_measures = False
+        cached_exp = False
         cached_dir = self.find_cached_result_dir()
         if cached_dir is not None:
             self._result_dir = cached_dir
             self.refresh_result_dir()
-            cached_measures = self.load_cached_measures()
+            cached_exp = self.conduct_from_cache()
 
-        will_mute_logs = cached_measures if log_state == LogState.MUTE_IF_CACHED else log_state == LogState.MUTE
+        will_mute_logs = cached_exp if log_state == LogState.MUTE_IF_CACHED else log_state == LogState.MUTE
         if log_state == LogState.MUTE_IF_CACHED:
-            if cached_measures:
+            if cached_exp:
                 self.log(f"Experiment '{self.config.name}' detected in cache.")
             else:
                 self.log(f"Experiment '{self.config.name}' not detected in cache.")
@@ -191,9 +191,9 @@ class Experiment:
         self.log(f"Starting experiment '{self.config.name}'. Environment seed: {self.config.seed}.")
 
         self._conduct_nested_experiments()
-        if cached_measures:
+
+        if cached_exp:
             self.nested_log(f"Experiment '{self.config.name}' detected in cache. Printing stored results:")
-            self.load_model_from_cache()
             self.log_stored_measures()
             self.log("")
             return
@@ -239,6 +239,30 @@ class Experiment:
         for field in fields(self.config):
             value = getattr(self.config, field.name)
             iter(value)
+
+
+    def conduct_from_cache(self) -> bool:
+        """Load cached measures, dataloaders and model, returning whether the cache is valid."""
+        # Measures
+        try:
+            with self.measures_path.open(encoding="utf-8") as file:
+                data = json.load(file)
+        except (OSError, json.JSONDecodeError):
+            return False
+        if not isinstance(data, dict):
+            return False
+        self.measures = data
+
+        # Dataloaders
+        self.init_dataloaders()
+
+        # Model
+        self.model = self.init_model()
+        state = torch.load(self.weights_path, map_location=Experiment.device)
+        self.model.load_state_dict(state)
+        self.model.eval()
+
+        return True
 
 
     @staticmethod
@@ -321,14 +345,6 @@ class Experiment:
         return result_dir
 
 
-    def load_model_from_cache(self) -> None:
-        """Build the model and load the weights cached for this experiment."""
-        self.model = self.init_model()
-        state = torch.load(self.weights_path, map_location=Experiment.device)
-        self.model.load_state_dict(state)
-        self.model.eval()
-
-
     def log(self, message: str, added_nested_depth: int = 0) -> None:
         """Print a message when logging is not mute."""
         if self.mute_logs:
@@ -372,22 +388,7 @@ class Experiment:
             label = name.replace("_", " ").capitalize()
             parts.append(f"{label}: {self.format_value(value)}")
 
-        self.log("    " + " | ".join(parts))
-
-
-    def load_cached_measures(self) -> bool:
-        """Load the cached measures, returning whether they were found and valid."""
-        try:
-            with self.measures_path.open(encoding="utf-8") as file:
-                data = json.load(file)
-        except (OSError, json.JSONDecodeError):
-            return False
-
-        if not isinstance(data, dict):
-            return False
-
-        self.measures = data
-        return True
+        self.log(" | ".join(parts), added_nested_depth=2)
 
 
     def log_stored_measures(self) -> None:
