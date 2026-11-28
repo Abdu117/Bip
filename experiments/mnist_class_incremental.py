@@ -3,7 +3,6 @@ experiments/mnist_class_incremental.py
 ======================================
 Use case 1 in the framework: train on a few classes, then ADD a new class with EWC.
 
-This is exactly the same procedure as usecase1.py, only split into the framework:
   1. Split the 60,000 training images randomly into two halves.
   2. Step 1: train a CNN on the OLD classes from the first half (only once).
   3. Remember the old weights and how important each weight is (Fisher information).
@@ -14,7 +13,6 @@ This is exactly the same procedure as usecase1.py, only split into the framework
 
 All settings come from the config (main_usecase1.py), nothing is hard-coded.
 After a run, the accuracies are stored in `self.results` (used by main_usecase1_search.py).
-With the same settings, the random numbers are used in the same order as in usecase1.py.
 """
 import copy
 from dataclasses import dataclass
@@ -70,7 +68,7 @@ class MNISTClassIncremental(Experiment):
         cfg = self.config
         train_ds, self.test_ds = MNISTPretrained._load_MNIST()
 
-        # Split the training images randomly into two halves (same as usecase1.py).
+        # Split the training images randomly into two halves .
         perm = torch.randperm(len(train_ds)).tolist()
         half_a, half_b = perm[:30000], perm[30000:]     # half_a for step 1, half_b for step 2
 

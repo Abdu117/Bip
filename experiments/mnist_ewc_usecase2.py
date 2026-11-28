@@ -1,5 +1,5 @@
 """
-Use case (simple): improve a weak pretrained model with EWC.
+Use case 2: improve a weak pretrained model with EWC.
 
 Step 1 (main.py): the CNN was pretrained on only a few images per class (e.g. 100).
 Step 2 (this experiment): continue training on DIFFERENT images (e.g. 1000 per class),
