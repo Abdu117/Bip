@@ -38,7 +38,7 @@ class MNISTEWC(MNISTPretrained):
     def __init__(self, config: MNISTEWCConfig):
         super().__init__(config)
         self.config = config
-        self.results: dict[str, float] = {}   # filled in train_model(), read by main_usecase1.py
+        self.results: dict[str, float] = {}   # filled in train_model(), read by main_usecase2.py
 
     # ---------------------------------------------------------------- data
     def init_dataloaders(self):
@@ -94,7 +94,7 @@ class MNISTEWC(MNISTPretrained):
                 f"Test Accuracy: {test_accuracy:.2f}%"
             )
 
-        # Store the accuracies so that main_usecase1.py can save them (only evaluation,
+        # Store the accuracies so that main_usecase2.py can save them (only evaluation,
         # the training itself is unchanged).
         self.results = {
             "pretrained_accuracy": pretrained_accuracy,

@@ -3,6 +3,7 @@ experiments/mnist_class_incremental.py
 ======================================
 Use case 1 in the framework: train on a few classes, then ADD a new class with EWC.
 
+This is exactly the same procedure as usecase1.py, only split into the framework:
   1. Split the 60,000 training images randomly into two halves.
   2. Step 1: train a CNN on the OLD classes from the first half (only once).
   3. Remember the old weights and how important each weight is (Fisher information).
@@ -11,8 +12,9 @@ Use case 1 in the framework: train on a few classes, then ADD a new class with E
        b) with the EWC penalty
   5. Print the accuracy on the old and on the new classes for both.
 
-All settings come from the config (main_usecase2.py)
-After a run, the accuracies are stored in `self.results`
+All settings come from the config (main_usecase1.py), nothing is hard-coded.
+After a run, the accuracies are stored in `self.results` (used by main_usecase1_search.py).
+With the same settings, the random numbers are used in the same order as in usecase1.py.
 """
 import copy
 from dataclasses import dataclass
