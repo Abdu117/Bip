@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import torch
 import torch.nn as nn
@@ -14,6 +14,7 @@ class MnistDerppConfig(MnistConfig):
     buffer_size: int
     alpha: float
     beta: float
+    prefill: bool = field(default=False, kw_only=True)
 
 
 class MnistDerpp(MnistUsecase):
@@ -38,6 +39,9 @@ class MnistDerpp(MnistUsecase):
         """Train and log the measures of each batch."""
         self.model, criterion, optimizer = self._init_training_objects()
 
+        if self.config.prefill:
+            self._prefill_replay_buffer()
+
         initial_accuracy = self.evaluate_model()
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
         self.nested_log(f"Initial test accuracy: {self.format_value(initial_accuracy)}")
@@ -57,6 +61,31 @@ class MnistDerpp(MnistUsecase):
                 test_accuracy=test_accuracy,
                 buffer_length=buffer_length
             )
+
+
+    def _prefill_replay_buffer(self) -> None:
+        """Seed the reservoir with random samples from the pretrained classes."""
+        classes = self.config.pretrained.config.classes_kept
+        if self.config.buffer_size <= 0 or not classes:
+            return
+
+        count = max(1, self.config.buffer_size // len(classes))
+        samples = self._pretrained_samples(count)
+        if not samples:
+            return
+
+        images = torch.stack([image for image, _ in samples])
+        images = images.to(Experiment.device)
+        labels = torch.tensor(
+            [label for _, label in samples],
+            dtype=torch.long,
+            device=Experiment.device,
+        )
+
+        with torch.no_grad():
+            logits = self.model(images)
+
+        self.model.add_to_buffer(images, labels, logits)
 
 
     def _init_training_objects(self) -> tuple[nn.Module, nn.modules.loss._Loss, optim.Optimizer]:
@@ -91,23 +120,27 @@ class MnistDerpp(MnistUsecase):
         outputs = self.model(images)
         loss = criterion(outputs, labels)
 
-        replay = self.model.sample_buffer(images.size(0))
-        if replay is not None:
-            replay_images, replay_labels, replay_logits = replay
-            current_replay_logits = self.model(replay_images)
+        # DER++ Algorithm 2 samples two independent replay batches, one for
+        # logit distillation (alpha) and one for replay cross-entropy (beta).
+        if self.config.alpha != 0:
+            replay_mse = self.model.sample_buffer(images.size(0))
+            if replay_mse is not None:
+                replay_images, _, replay_logits = replay_mse
+                current_replay_logits = self.model(replay_images)
+                loss = loss + self.config.alpha * F.mse_loss(
+                    current_replay_logits,
+                    replay_logits,
+                )
 
-            # Dark knowledge: match the logits the model produced when the
-            # buffered samples were first seen
-            replay_mse = F.mse_loss(current_replay_logits, replay_logits)
-
-            # Replay labels: keep learning the true classes of buffered samples
-            replay_ce = criterion(current_replay_logits, replay_labels)
-
-            loss = (
-                loss
-                + self.config.alpha * replay_mse
-                + self.config.beta * replay_ce
-            )
+        if self.config.beta != 0:
+            replay_ce = self.model.sample_buffer(images.size(0))
+            if replay_ce is not None:
+                replay_images, replay_labels, _ = replay_ce
+                current_replay_logits = self.model(replay_images)
+                loss = loss + self.config.beta * criterion(
+                    current_replay_logits,
+                    replay_labels,
+                )
 
         loss.backward()
         optimizer.step()

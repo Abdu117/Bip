@@ -18,7 +18,7 @@ WEIGHTS_FILE = "weights.pth"
 MEASURES_FILE = "measures.json"
 CONFIG_FILE = "config.json"
 
-class LogState(Enum):
+class Log(Enum):
     PRINT = auto()
     MUTE = auto()
     MUTE_IF_CACHED = auto()
@@ -167,12 +167,18 @@ class Experiment:
         return self.result_dir / CONFIG_FILE
 
 
-    def conduct_full(self, *, log_state: LogState = LogState.PRINT):
+    def conduct_full(self, log_state: Log = Log.PRINT):
         """Run the experiment and cache it to the disk, or replay the stored results when cached."""
         if not Experiment.torch_initialized:
             Experiment.init_torch()
             Experiment.torch_initialized = True
+
+        self.mute_logs = log_state == Log.MUTE
+        self.log(f"Starting experiment '{self.config.name}'. Environment seed: {self.config.seed}.")
         
+        self._conduct_nested_experiments(Log.MUTE if self.mute_logs else Log.MUTE_IF_CACHED)
+
+        # Check cache
         cached_exp = False
         cached_dir = self.find_cached_result_dir()
         if cached_dir is not None:
@@ -180,17 +186,14 @@ class Experiment:
             self.refresh_result_dir()
             cached_exp = self.conduct_from_cache()
 
-        will_mute_logs = cached_exp if log_state == LogState.MUTE_IF_CACHED else log_state == LogState.MUTE
-        if log_state == LogState.MUTE_IF_CACHED:
+        will_mute_logs = cached_exp if log_state == Log.MUTE_IF_CACHED else log_state == Log.MUTE
+        if log_state == Log.MUTE_IF_CACHED:
             if cached_exp:
                 self.log(f"Experiment '{self.config.name}' detected in cache.")
+                self.log("")
             else:
                 self.log(f"Experiment '{self.config.name}' not detected in cache.")
         self.mute_logs = will_mute_logs
-
-        self.log(f"Starting experiment '{self.config.name}'. Environment seed: {self.config.seed}.")
-
-        self._conduct_nested_experiments()
 
         if cached_exp:
             self.nested_log(f"Experiment '{self.config.name}' detected in cache. Printing stored results:")
@@ -198,6 +201,7 @@ class Experiment:
             self.log("")
             return
 
+        # Conduct if not cached
         self.seed_environment()
 
         self.nested_log("Loading datasets...")
@@ -222,12 +226,12 @@ class Experiment:
         self.log("")
 
 
-    def _conduct_nested_experiments(self) -> None:
+    def _conduct_nested_experiments(self, log_state: Log) -> None:
         """Run the experiments stored in this experiment's config."""
         def iter(value: Experiment | list | dict) -> None:
             if isinstance(value, Experiment):
                 value.nested_depth = self.nested_depth + 1
-                value.conduct_full(log_state=LogState.MUTE_IF_CACHED)
+                value.conduct_full(log_state)
                 value.nested_depth = 0
             elif isinstance(value, (list, tuple)):
                 for elt in value:
