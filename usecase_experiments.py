@@ -1,5 +1,4 @@
 from dataclasses import asdict
-from time import perf_counter
 
 from experiments import (
     MnistPretrained,
@@ -8,24 +7,18 @@ from experiments import (
     MnistO2sA2er,
 )
 
-time: float
-
 def conduct_all():
-    global time
-
     all_digits = list(range(10))
     buffer_sizes = [20, 50, 100]
     classes_kept = [[0, 3],    [0, 3],    [0, 3],    [1, 7],    list(range(5)), [0, 3],       list(range(9))]
     all_classes =  [[0, 3, 6], [0, 3, 8], [0, 3, 1], [1, 7, 4], list(range(6)), [0, 3, 6, 8], all_digits]
 
-    time = perf_counter()
     for buffer_size in buffer_sizes:
-        # conduct_one("usecase1", buffer_size, all_digits, all_digits, all_digits)
+        conduct_one("usecase1", buffer_size, all_digits, all_digits, all_digits)
 
         for (ck, ac) in zip(classes_kept, all_classes):
             streamed_usecase2 = list(set(ac) - set(ck))
             conduct_one("test2", buffer_size, ck, ac, streamed_usecase2)
-            return
             conduct_one("usecase3", buffer_size, ck, ac, ac)
 
 
@@ -36,10 +29,6 @@ def conduct_one(
     all_classes: list[int],
     streamed_classes: list[str]
 ):
-    global time
-    time = perf_counter() - time
-    print(f"----- {time}s -----")
-    
     # Pretrained model
     pretrained_exp = MnistPretrained.from_kwargs(
         name=f"{name}_pretrained",
