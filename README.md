@@ -1,35 +1,73 @@
-# MNIST Pretrained CNN
+# Bip - a Continual Learning framework for image classification
 
-## Overview
+## Features
 
-A CNN model pretrained on 50% of the MNIST training dataset for the Continual Learning project.
+### 1. Usecases
+* MNIST batch-stream CL from MNIST pre-trained CNN
 
-## Dataset
+### 2. CL Approaches
+* DER++ (Buzzega et al., 2020)
+* O2S over A2ER (Kobayashi, 2025)
 
-* Dataset: MNIST
-* Training samples: 30,000
-* Samples per class: 3,000
-* Number of classes: 10
-* Test samples: 10,000
+### 3. Datasets
+* MNIST
 
-## Training Configuration
-
-* Architecture: Custom CNN
-* Epochs: 10
-* Optimizer: Adam
-* Learning rate: 0.001
-* Batch size: 64
-* Loss: Cross-Entropy
-
-## Files
-
-* `mnist_pretrained.pth`: Trained model weights.
-* `cnn.py`: CNN architecture.
-* `config.json`: Training configuration.
-* `pretrain_mnist.py`: Training script.
 
 ## Usage
 
-Load the model architecture and checkpoint, then evaluate or continue training.
+### 1. Prerequisites
+* uv (tested on version `0.9.9`)
 
-The MNIST dataset is downloaded automatically using torchvision.
+### 2. Install
+```sh
+uv venv
+uv sync
+```
+
+### 3. Run
+On Windows:
+```sh
+./.venv/Scripts/activate
+python main.py
+```
+
+On Linux:
+```sh
+./.venv/bin/activate
+python main.py
+```
+
+To change the experiment pipeline, edit the file `./experiment_pipeline.py`.
+
+## TODO
+* Datasets should be passed along a `Config` object to instantiate an `Experiment` object.
+Right now MNIST is hardcoded in every experiment.
+* Experiment pipelines should be their own class so the same sequence of experiments can easily be conducted with variations in the configurations.
+Right now the main pipeline is hardcoded in the file `./experiment_pipeline.py`.
+
+
+## Architecture
+
+### 1. Experiments - `./experiments`
+`Experiment` is an abstract class, initialized from a `Config` object with the following abstract methods:
+* `init_dataloaders`
+Create the training and test dataloaders for the experiment.
+* `train_model`
+Train the experiment's model and log its measures.
+* `evaluate_model`
+Return the model's accuracy, overall or per class, as a percentage.
+* `init_model`
+Create and return the model used by the experiment.
+
+Every experiment contains a model, loaders and its configuration.
+
+To conduct an `Experiment` object, run the method `conduct_full`.
+Experiments that are conducted are saved automatically in the `./.results` folder.
+They are cached from there, so the same experiment with the same configuration is not conducted twice.
+
+### 2. Models - `./models`
+Contains the `nn.Module` objects used by the experiments.
+
+### 3. Datasets - TO IMPLEMENT
+Passed along a `Config` object to initialize an `Experiment` object.
+Stored in the `./.data` folder.
