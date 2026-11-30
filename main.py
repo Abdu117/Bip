@@ -1,4 +1,4 @@
-from usecase_experiments import conduct_all
+from experiment_pipeline import conduct_all
 
 def main():
     conduct_all()
