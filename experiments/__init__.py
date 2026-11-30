@@ -1,7 +1,6 @@
-from .base import Experiment, Config
+from .bases import Experiment, Config
 from .mnist_pretrained import MnistPretrained, MnistPretrainedConfig
 from .mnist_usecase import MnistUsecase, MnistConfig
-from .mnist_der import MnistDer, MnistDerConfig
 from .mnist_derpp import MnistDerpp, MnistDerppConfig
 
 __all__ = [
@@ -12,8 +11,6 @@ __all__ = [
     "MnistPretrainedConfig",
     "MnistUsecase",
     "MnistConfig",
-    "MnistDer",
-    "MnistDerConfig",
     "MnistDerpp",
     "MnistDerppConfig",
 ]
