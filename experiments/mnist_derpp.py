@@ -1,9 +1,10 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
+from torch.utils.data import DataLoader, Subset
 
 from experiments import Experiment, MnistUsecase, MnistConfig
 from models import MnistCnn, Der
@@ -57,24 +58,19 @@ class MnistDerpp(MnistUsecase):
 
 
     def _prefill_replay_buffer(self) -> None:
-        """Seed the reservoir with random samples from the pretrained classes."""
-        classes = self.config.pretrained.config.classes_kept
-        if self.config.buffer_size <= 0 or not classes:
+        """Seed the replay buffer with a random sample of pretraining images."""
+        if self.config.buffer_size <= 0:
             return
 
-        count = max(1, self.config.buffer_size // len(classes))
-        samples = self._pretrained_samples(count)
-        if not samples:
-            return
-
-        images = torch.stack([image for image, _ in samples])
-        images = images.to(Experiment.device)
-        labels = torch.tensor(
-            [label for _, label in samples],
-            dtype=torch.long,
-            device=Experiment.device,
+        dataset = Subset(
+            self.train_loader.dataset.dataset,
+            self.config.pretrained.train_loader.dataset.indices,
         )
+        loader = DataLoader(dataset, batch_size=self.config.buffer_size, shuffle=True)
+        images, labels = next(iter(loader))
 
+        images = images.to(Experiment.device)
+        labels = labels.to(Experiment.device)
         with torch.no_grad():
             logits = self.model(images)
 
