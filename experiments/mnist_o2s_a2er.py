@@ -11,17 +11,17 @@ from models import MnistCnn
 from models.o2s_a2er import O2sA2er
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MnistO2sA2erConfig(MnistConfig):
     fifo_size: int
     rs_size: int
-    alpha_0: float
-    beta_0: float
     rho: float
     priority_smoothing: float
     aux_learning_rate: float
     q_values: list[float]
     rejection_probability: float
+    alpha_0: float = 0.5
+    beta_0: float = 0.5
 
 
 class MnistO2sA2er(MnistUsecase):
@@ -54,9 +54,8 @@ class MnistO2sA2er(MnistUsecase):
         self._beta_logit = self._logit(self.config.beta_0)
         self._delta_q: float | None = None
 
-        initial_accuracy = self.evaluate_model()
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
-        self.nested_log(f"Initial test accuracy: {self.format_value(initial_accuracy)}")
+        self.record_accuracy("Initial test accuracy")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
             loss, train_accuracy = self._train_on_batch(criterion, optimizer, images, labels)
@@ -64,7 +63,7 @@ class MnistO2sA2er(MnistUsecase):
                 batch=batch,
                 loss=loss,
                 train_accuracy=train_accuracy,
-                test_accuracy=self.evaluate_model(),
+                val_accuracy=self.evaluate_model(validation=True),
                 buffer_length=self.model.buffer_length,
                 alpha=self._alpha(),
                 beta=self._beta(),

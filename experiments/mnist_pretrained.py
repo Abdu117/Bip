@@ -68,7 +68,8 @@ class MnistPretrained(Experiment):
             )
 
 
-    def evaluate_model(self) -> float | dict[str, float]:
+    def evaluate_model(self, _validation: bool = False) -> float | dict[str, float]:
+        """Return test accuracy; pretraining has no validation loader."""
         self.model.eval()
 
         correct = 0

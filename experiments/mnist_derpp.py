@@ -1,20 +1,21 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import torch.optim as optim
+from torch.utils.data import DataLoader, Subset
 
 from experiments import Experiment, MnistUsecase, MnistConfig
 from models import MnistCnn, Der
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MnistDerppConfig(MnistConfig):
     buffer_size: int
     alpha: float
     beta: float
-    prefill: bool = field(default=False, kw_only=True)
+    prefill: bool = False
 
 
 class MnistDerpp(MnistUsecase):
@@ -42,46 +43,34 @@ class MnistDerpp(MnistUsecase):
         if self.config.prefill:
             self._prefill_replay_buffer()
 
-        initial_accuracy = self.evaluate_model()
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
-        self.nested_log(f"Initial test accuracy: {self.format_value(initial_accuracy)}")
+        self.record_accuracy("Initial test accuracy")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
-            loss, train_accuracy = self._train_on_batch(
-                criterion, optimizer, images, labels
-            )
-
-            test_accuracy = self.evaluate_model()
-            buffer_length = self.model.buffer_length
-
+            loss, train_accuracy = self._train_on_batch(criterion, optimizer, images, labels)
             self.record_measure(
                 batch=batch,
                 loss=loss,
                 train_accuracy=train_accuracy,
-                test_accuracy=test_accuracy,
-                buffer_length=buffer_length
+                val_accuracy=self.evaluate_model(validation=True),
+                buffer_length=self.model.buffer_length,
             )
 
 
     def _prefill_replay_buffer(self) -> None:
-        """Seed the reservoir with random samples from the pretrained classes."""
-        classes = self.config.pretrained.config.classes_kept
-        if self.config.buffer_size <= 0 or not classes:
+        """Seed the replay buffer with a random sample of pretraining images."""
+        if self.config.buffer_size <= 0:
             return
 
-        count = max(1, self.config.buffer_size // len(classes))
-        samples = self._pretrained_samples(count)
-        if not samples:
-            return
-
-        images = torch.stack([image for image, _ in samples])
-        images = images.to(Experiment.device)
-        labels = torch.tensor(
-            [label for _, label in samples],
-            dtype=torch.long,
-            device=Experiment.device,
+        dataset = Subset(
+            self.train_loader.dataset.dataset,
+            self.config.pretrained.train_loader.dataset.indices,
         )
+        loader = DataLoader(dataset, batch_size=self.config.buffer_size, shuffle=True)
+        images, labels = next(iter(loader))
 
+        images = images.to(Experiment.device)
+        labels = labels.to(Experiment.device)
         with torch.no_grad():
             logits = self.model(images)
 

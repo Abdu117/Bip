@@ -48,9 +48,8 @@ class MnistExStream(MnistUsecase):
             self.nested_log("Filling the ExStream buffer from pretraining data...")
             self._fill_buffer_from_pretraining_data()
 
-        initial_accuracy = self.evaluate_model()
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
-        self.nested_log(f"Initial test accuracy: {self.format_value(initial_accuracy)}")
+        self.record_accuracy("Initial test accuracy")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
             images = images.to(Experiment.device)
@@ -61,7 +60,7 @@ class MnistExStream(MnistUsecase):
                 batch=batch,
                 loss=loss,
                 train_accuracy=train_accuracy,
-                test_accuracy=self.evaluate_model(),
+                val_accuracy=self.evaluate_model(validation=True),
                 buffer_length=self.model.buffer_length,
             )
 

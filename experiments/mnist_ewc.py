@@ -54,9 +54,8 @@ class MnistEwc(MnistUsecase):
             self.nested_log("Computing Fisher information...")
             self._compute_fisher()
 
-        initial_accuracy = self.evaluate_model()
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
-        self.nested_log(f"Initial test accuracy: {self.format_value(initial_accuracy)}")
+        self.record_accuracy("Initial test accuracy")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
             loss, train_accuracy, penalty = self._train_on_batch(criterion, optimizer, images, labels)
@@ -64,7 +63,7 @@ class MnistEwc(MnistUsecase):
                 batch=batch,
                 loss=loss,
                 train_accuracy=train_accuracy,
-                test_accuracy=self.evaluate_model(),
+                val_accuracy=self.evaluate_model(validation=True),
                 ewc_penalty=penalty,
             )
 
