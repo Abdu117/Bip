@@ -31,6 +31,13 @@ class MnistUsecase(Experiment):
                 f"Missing: {sorted(missing)}"
             )
 
+        missing = set(config.pretrained.config.classes_kept) - set(config.all_classes)
+        if missing:
+            raise ValueError(
+                "pretrained classes must be included in all_classes. "
+                f"Missing: {sorted(missing)}"
+            )
+
 
     def init_dataloaders(self):
         """Load MNIST and build the continual-learning training and test dataloaders."""
