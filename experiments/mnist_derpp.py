@@ -9,12 +9,12 @@ from experiments import Experiment, MnistUsecase, MnistConfig
 from models import MnistCnn, Der
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MnistDerppConfig(MnistConfig):
     buffer_size: int
     alpha: float
     beta: float
-    prefill: bool = field(default=False, kw_only=True)
+    prefill: bool = False
 
 
 class MnistDerpp(MnistUsecase):
@@ -42,24 +42,17 @@ class MnistDerpp(MnistUsecase):
         if self.config.prefill:
             self._prefill_replay_buffer()
 
-        initial_accuracy = self.evaluate_model()
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
-        self.nested_log(f"Initial test accuracy: {self.format_value(initial_accuracy)}")
+        self.log_accuracy("Initial test accuracy")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
-            loss, train_accuracy = self._train_on_batch(
-                criterion, optimizer, images, labels
-            )
-
-            test_accuracy = self.evaluate_model()
-            buffer_length = self.model.buffer_length
-
+            loss, train_accuracy = self._train_on_batch(criterion, optimizer, images, labels)
             self.record_measure(
                 batch=batch,
                 loss=loss,
                 train_accuracy=train_accuracy,
-                test_accuracy=test_accuracy,
-                buffer_length=buffer_length
+                val_accuracy=self.evaluate_model(validation=True),
+                buffer_length=self.model.buffer_length,
             )
 
 

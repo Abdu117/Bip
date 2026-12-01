@@ -16,13 +16,12 @@ def conduct_all():
     all_classes =  [[0, 3, 6], [0, 3, 8], [0, 3, 1], [1, 7, 4], list(range(6)), [0, 3, 6, 8], all_digits]
 
     for buffer_size in buffer_sizes:
-        # _conduct_one("usecase1", buffer_size, all_digits, all_digits, all_digits)
+        _conduct_one("usecase1", buffer_size, all_digits, all_digits, all_digits)
 
         for (ck, ac) in zip(classes_kept, all_classes):
             streamed_usecase2 = list(set(ac) - set(ck))
             _conduct_one("test", buffer_size, ck, ac, streamed_usecase2)
-            return
-            _conduct_one("usecase3", buffer_size, ck, ac, ac)
+            _conduct_one("test", buffer_size, ck, ac, ac)
 
 
 def _conduct_one(
@@ -88,12 +87,10 @@ def _conduct_one(
         name=config.name + "o2s_a2er",
         fifo_size=buffer_size // 4,
         rs_size=buffer_size * 3 // 4,
-        alpha_0=0.5,
-        beta_0=0.5,
         rho=0.5,
         priority_smoothing=0.5,
         aux_learning_rate=3,
-        q_values=[1.5, 1.0],
+        q_values=[1.0, 0.5],
         rejection_probability=0.2
     ).conduct_full()
 
@@ -103,7 +100,7 @@ def _conduct_one(
         name=config.name + "exstream",
         buffer_size_per_class=buffer_size // len(all_classes),
         rehearsal_batch_size=64,
-    )
+    ).conduct_full()
     
     # EWC (Kirkpatrick et al., 2017)
     MnistEwc.from_kwargs(

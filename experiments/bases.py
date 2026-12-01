@@ -129,7 +129,7 @@ class Experiment:
         raise NotImplementedError()
     
     @abstractmethod
-    def evaluate_model(self) -> float | dict[str, float]:
+    def evaluate_model(self, validation: bool = False) -> float | dict[str, float]:
         """Return the model's accuracy, overall or per class, as a percentage."""
         raise NotImplementedError()
 
@@ -360,6 +360,10 @@ class Experiment:
 
     def nested_log(self, message: str) -> None:
         self.log(message, added_nested_depth=1)
+
+    def log_accuracy(self, title: str) -> None:
+        """Log the model's test accuracy with a title."""
+        self.nested_log(f"{title}: {self.format_value(self.evaluate_model())}")
 
 
     def record_measure(self, **values: int | float | dict) -> None:

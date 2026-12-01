@@ -8,14 +8,16 @@ from torch.utils.data import DataLoader, Subset
 from experiments import Experiment, Config, MnistPretrained
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MnistConfig(Config):
     batch_size: int
     learning_rate: float
-    samples_per_class: int
     pretrained: MnistPretrained
     all_classes: list[int] # all between 0 and 9
     streamed_classes: list[int] # all between 0 and 9, included in ``all_classes``
+    samples_per_class: int
+    val_samples_per_class: int = 400
+    test_samples_per_class: int = 200
 
 
 class MnistUsecase(Experiment):
@@ -40,32 +42,27 @@ class MnistUsecase(Experiment):
 
 
     def init_dataloaders(self):
-        """Load MNIST and build the continual-learning training and test dataloaders."""
+        """Build disjoint train, validation and test loaders."""
         full_train_dataset, full_test_dataset = self._load_mnist()
-        train_dataset = self._training_superset(full_train_dataset)
-        test_dataset = self._test_superset(full_test_dataset)
+        train_dataset, val_dataset = self._training_subsets(full_train_dataset)
+        test_dataset = self._test_subset(full_test_dataset)
 
-        self.train_loader = DataLoader(
-            train_dataset,
-            batch_size=self.config.batch_size,
-            shuffle=True
-        )
-
-        self.test_loader = DataLoader(
-            test_dataset,
-            batch_size=self.config.batch_size,
-            shuffle=False
-        )
+        self.train_loader = DataLoader(train_dataset, batch_size=self.config.batch_size, shuffle=True)
+        self.val_loader = DataLoader(val_dataset, batch_size=self.config.batch_size, shuffle=False)
+        self.test_loader = DataLoader(test_dataset, batch_size=self.config.batch_size, shuffle=False)
 
 
-    def evaluate_model(self) -> float | dict[str, float]:
+    def evaluate_model(self, validation: bool = False) -> float | dict[str, float]:
+        """Return validation accuracy if ``validation``, otherwise test accuracy."""
+        loader = self.val_loader if validation else self.test_loader
+
         self.model.eval()
 
         correct = {label: 0 for label in self.config.all_classes}
         total = {label: 0 for label in self.config.all_classes}
 
         with torch.no_grad():
-            for images, labels in self.test_loader:
+            for images, labels in loader:
                 images = images.to(Experiment.device)
                 labels = labels.to(Experiment.device)
 
@@ -123,61 +120,51 @@ class MnistUsecase(Experiment):
         }
 
 
-    def _training_superset(self, full_train_dataset: datasets.MNIST) -> Subset:
-        """Select training samples for the configured streamed classes."""
-        # IMPORTANT: use the part of MNIST that hasn't been used to train the pretrained model
+    def _training_subsets(
+        self,
+        full_train_dataset: datasets.MNIST,
+    ) -> tuple[Subset, Subset]:
+        """Select disjoint streamed training and validation samples."""
         targets = full_train_dataset.targets
-        pretrained_classes = self.config.pretrained.config.classes_kept
 
-        # Indices already consumed by the pretrained experiment are excluded
-        # for the old classes. New classes were never seen before, so every
-        # sample is available for them
-        unused_indices = self._unused_pretrained_indices(targets)
+        # Images used by the pretrained experiment are excluded from both splits.
+        available = torch.ones(len(targets), dtype=torch.bool)
+        available[self.config.pretrained.train_loader.dataset.indices] = False
 
-        selected_indices = []
-        for digit in self.config.streamed_classes:
-            if digit in pretrained_classes:
-                candidates = unused_indices[targets[unused_indices] == digit]
-            else:
-                candidates = torch.where(targets == digit)[0]
+        train_indices = []
+        val_indices = []
+        for digit in sorted(set(self.config.all_classes)):
+            candidates = torch.where(available & (targets == digit))[0]
+            count_train = (
+                min(self.config.samples_per_class, len(candidates))
+                if digit in self.config.streamed_classes
+                else 0
+            )
+            count_val = self.config.val_samples_per_class
 
-            count = min(self.config.samples_per_class, len(candidates))
+            if count_train + count_val > len(candidates):
+                raise ValueError(
+                    f"Digit {digit} has only {len(candidates)} available images, "
+                    f"but {count_train} training and {count_val} validation are needed."
+                )
+
             generator = torch.Generator().manual_seed(self.config.seed + digit)
+            selected = candidates[torch.randperm(len(candidates), generator=generator)]
+            train_indices += selected[:count_train].tolist()
+            val_indices += selected[count_train:count_train + count_val].tolist()
+
+        return Subset(full_train_dataset, train_indices), Subset(full_train_dataset, val_indices)
+
+
+    def _test_subset(self, full_test_dataset: datasets.MNIST) -> Subset:
+        """Select up to ``test_samples_per_class`` test images per class."""
+        targets = full_test_dataset.targets
+        test_indices = []
+        for digit in sorted(set(self.config.all_classes)):
+            candidates = torch.where(targets == digit)[0]
+            generator = torch.Generator().manual_seed(self.config.seed + 1000 + digit)
             permutation = torch.randperm(len(candidates), generator=generator)
-            selected_indices.extend(
-                candidates[permutation[:count]].tolist()
-            )
-
-        return Subset(full_train_dataset, selected_indices)
-
-
-    def _unused_pretrained_indices(self, targets: torch.Tensor) -> torch.Tensor:
-        """Recompute the pretrained samples deterministically.
-
-        The pretrained experiment splits each kept digit with a generator
-        seeded by ``seed + digit``; the unused part is everything after the
-        first ``samples_per_class`` samples.
-        """
-        config = self.config.pretrained.config
-        unused_indices = []
-
-        for digit in config.classes_kept:
-            digit_indices = torch.where(targets == digit)[0]
-            generator = torch.Generator().manual_seed(config.seed + digit)
-            permutation = torch.randperm(len(digit_indices), generator=generator)
-            unused_indices.extend(
-                digit_indices[permutation[config.samples_per_class:]].tolist()
-            )
-
-        return torch.tensor(unused_indices, dtype=torch.long)
-
-
-    def _test_superset(self, full_test_dataset: datasets.MNIST) -> Subset:
-        """Select test samples for the evaluated ``all_classes`` only."""
-        test_indices = [
-            index
-            for index, label in enumerate(full_test_dataset.targets.tolist())
-            if label in self.config.all_classes
-        ]
+            count = min(self.config.test_samples_per_class, len(candidates))
+            test_indices += candidates[permutation[:count]].tolist()
 
         return Subset(full_test_dataset, test_indices)
