@@ -5,6 +5,7 @@ from experiments import (
     MnistConfig,
     MnistDerpp,
     MnistO2sA2er,
+    MnistExStream,
 )
 
 def conduct_all():
@@ -92,6 +93,14 @@ def _conduct_one(
         aux_learning_rate=3,
         q_values=[1.5, 1.0],
         rejection_probability=0.2
+    ).conduct_full()
+
+    # ExStream (Hayes et al., 2019)
+    MnistExStream.from_kwargs(
+        **config_args,
+        name=config.name + "exstream",
+        buffer_size_per_class=buffer_size // len(all_classes),
+        rehearsal_batch_size=64,
     ).conduct_full()
 
     # derpp_config_path = max(
