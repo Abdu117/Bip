@@ -6,6 +6,7 @@
 * MNIST batch-stream CL from MNIST pre-trained CNN
 
 ### 2. CL Approaches
+* ExStream (Hayes et al., 2019)
 * DER++ (Buzzega et al., 2020)
 * O2S over A2ER (Kobayashi, 2025)
 
