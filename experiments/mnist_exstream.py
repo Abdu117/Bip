@@ -49,7 +49,7 @@ class MnistExStream(MnistUsecase):
             self._fill_buffer_from_pretraining_data()
 
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
-        self.log_accuracy("Initial test accuracy")
+        self.record_accuracy("Initial test accuracy")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
             images = images.to(Experiment.device)

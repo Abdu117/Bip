@@ -55,7 +55,7 @@ class MnistO2sA2er(MnistUsecase):
         self._delta_q: float | None = None
 
         self.nested_log(f"Number of batches: {len(self.train_loader)}")
-        self.log_accuracy("Initial test accuracy")
+        self.record_accuracy("Initial test accuracy")
 
         for batch, (images, labels) in enumerate(self.train_loader, start=1):
             loss, train_accuracy = self._train_on_batch(criterion, optimizer, images, labels)

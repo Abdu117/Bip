@@ -97,6 +97,7 @@ class Experiment:
         self.config = config
 
         # Fields to avoid manipulating in child classes
+        self.unique_measures: dict[str, object] = {}
         self.measures: dict[str, list] = {}
         self._result_dir: Path | None = None # Needs to be stored since it contains a timestamp
         self.mute_logs: bool = False
@@ -214,15 +215,11 @@ class Experiment:
         self.nested_log("Training model...")
         self.train_model()
 
+        self.record_accuracy("final_test_accuracy")
+
         self.nested_log("Saving experiment (config, measures, model)...")
         self.save_to_disk()
         self.nested_log("Experiment saved successfully!")
-
-        final_accuracy = self.evaluate_model()
-        if isinstance(final_accuracy, dict):
-            self.nested_log(f"Final test accuracy: {self.format_value(final_accuracy)}")
-        else:
-            self.nested_log(f"Final test accuracy: {final_accuracy}%")
         self.log("")
 
 
@@ -254,6 +251,9 @@ class Experiment:
         except (OSError, json.JSONDecodeError):
             return False
         if not isinstance(data, dict):
+            return False
+        self.unique_measures = data.pop("unique_measures", {})
+        if not isinstance(self.unique_measures, dict):
             return False
         self.measures = data
 
@@ -361,17 +361,31 @@ class Experiment:
     def nested_log(self, message: str) -> None:
         self.log(message, added_nested_depth=1)
 
-    def log_accuracy(self, title: str) -> None:
-        """Log the model's test accuracy with a title."""
-        self.nested_log(f"{title}: {self.format_value(self.evaluate_model())}")
-
 
     def record_measure(self, **values: int | float | dict) -> None:
         """Append one value per measure and print the formatted row."""
+        if "unique_measures" in values:
+            raise ValueError("'unique_measures' is reserved for unique measures.")
+
         for name, value in values.items():
             self.measures.setdefault(name, []).append(value)
 
         self.log_formatted_measure(values)
+
+    def record_unique_measure(self, **values: int | float | dict) -> None:
+        """Record one value per unique measure and print the formatted set."""
+        if "unique_measures" in values:
+            raise ValueError("'unique_measures' is reserved for unique measures.")
+
+        for name, value in values.items():
+            self.unique_measures[name] = value
+
+        self.log_formatted_measure(values)
+
+    def record_accuracy(self, title: str) -> None:
+        """Record and log the model's test accuracy under a title."""
+        name = title.lower().replace(" ", "_")
+        self.record_unique_measure(**{name: self.evaluate_model()})
 
 
     @staticmethod
@@ -401,6 +415,9 @@ class Experiment:
 
     def log_stored_measures(self) -> None:
         """Print every stored measure using the common formatter."""
+        for name, value in self.unique_measures.items():
+            self.log_formatted_measure({name: value})
+
         nb_measures = max(
             (len(values) for values in self.measures.values()),
             default=0
@@ -425,7 +442,11 @@ class Experiment:
         # Measures
         self.measures_path.parent.mkdir(parents=True, exist_ok=True)
         with self.measures_path.open("w", encoding="utf-8") as file:
-            json.dump(self.measures, file, indent=4)
+            json.dump(
+                {**self.measures, "unique_measures": self.unique_measures},
+                file,
+                indent=4,
+            )
 
         # Model
         self.weights_path.parent.mkdir(parents=True, exist_ok=True)

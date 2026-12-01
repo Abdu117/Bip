@@ -16,13 +16,12 @@ def conduct_all():
     all_classes =  [[0, 3, 6], [0, 3, 8], [0, 3, 1], [1, 7, 4], list(range(6)), [0, 3, 6, 8], all_digits]
 
     for buffer_size in buffer_sizes:
-        # _conduct_one("usecase1", buffer_size, all_digits, all_digits, all_digits)
+        _conduct_one("usecase1", buffer_size, all_digits, all_digits, all_digits)
 
         for (ck, ac) in zip(classes_kept, all_classes):
             streamed_usecase2 = list(set(ac) - set(ck))
-            _conduct_one("test", buffer_size, ck, ac, streamed_usecase2)
-            return
-            # _conduct_one("test", buffer_size, ck, ac, ac)
+            _conduct_one("usecase2", buffer_size, ck, ac, streamed_usecase2)
+            _conduct_one("usecase3", buffer_size, ck, ac, ac)
 
 
 def _conduct_one(
@@ -41,7 +40,7 @@ def _conduct_one(
         batch_size=64,
         epochs=3,
         learning_rate=0.001,
-        samples_per_class=3000,
+        samples_per_class=1000,
         classes_kept=classes_kept
     )
 
@@ -52,7 +51,7 @@ def _conduct_one(
         group=name,
         seed=42,
 
-        batch_size=32 if name != "usecase1" else 320,
+        batch_size=32 if name != "usecase1" else 200, # too long otherwise
         learning_rate=0.001,
         samples_per_class=300,
         pretrained=pretrained_exp,
